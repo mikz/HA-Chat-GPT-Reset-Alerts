@@ -1,5 +1,13 @@
 {
   "title": "ChatGPT Usage",
+  "selector": {
+    "device_action": {
+      "options": {
+        "confirm": "I completed OpenAI sign-in",
+        "new_code": "Get a new code"
+      }
+    }
+  },
   "entity": {
     "sensor": {
       "account_status": {
@@ -46,13 +54,13 @@
       },
       "remote": {
         "title": "Start OpenAI sign-in",
-        "description": "Continue to generate a device code."
+        "description": "Select Next to get a new device code. You have 15 minutes to sign in."
       },
       "device": {
         "title": "Connect OpenAI account",
-        "description": "Open {verification_url} and enter code **{user_code}**. After approving access, return here and confirm. The account will be shown for confirmation after sign-in.",
+        "description": "Open {verification_url} and enter **{user_code}** before **{expires_at}**. After approving access, return here to confirm your account.",
         "data": {
-          "confirm": "I completed OpenAI sign-in"
+          "action": "Sign-in options"
         }
       },
       "workspace": {
@@ -81,11 +89,15 @@
           "use_https": "Use HTTPS"
         }
       },
+      "reauth_confirm": {
+        "title": "Reconnect OpenAI account",
+        "description": "Select Next when you’re ready to sign in as **{account}**. You’ll get a device code that expires in 15 minutes."
+      },
       "reauth_device": {
         "title": "Reconnect OpenAI account",
-        "description": "Sign in as **{account}**. Open {verification_url} and enter code **{user_code}**. After approving access, return here and confirm.",
+        "description": "Sign in as **{account}**. Open {verification_url} and enter **{user_code}** before **{expires_at}**. After approving access, return here to confirm your account.",
         "data": {
-          "confirm": "I completed OpenAI sign-in"
+          "action": "Sign-in options"
         }
       },
       "confirm_account": {
@@ -97,6 +109,7 @@
       "cannot_connect": "Unable to connect to the usage service.",
       "invalid_auth": "Authentication was rejected.",
       "authorization_pending": "OpenAI sign-in is not complete yet. Approve the device code, then try again.",
+      "device_code_expired": "This device code expired. Select Next to get a new one.",
       "device_auth_disabled": "Device-code login is disabled for this account or workspace.",
       "invalid_response": "The service returned an unsupported response.",
       "unknown": "An unexpected OpenAI error occurred."

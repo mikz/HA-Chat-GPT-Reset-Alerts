@@ -1,6 +1,6 @@
 # AI Usage for Home Assistant
 
-## mikz fork: ChatGPT Usage 0.1.7
+## mikz fork: ChatGPT Usage 0.1.9
 
 This fork adds stable reset timestamps, persisted **last observed reset** sensors,
 an **Ordinary allowance available** sensor, and recovery-only events. It also fixes credential
@@ -16,7 +16,7 @@ request using the account's subscription, then checks for a fixed weekly deadlin
 It only runs when a fresh usage reading shows idle, available ordinary allowance.
 
 For HACS, add `mikz/HA-Chat-GPT-Reset-Alerts` as a custom **Integration** repository
-and install release `v0.1.7`. Its `chatgpt_usage.zip` contains only ChatGPT Usage.
+and install release `v0.1.9`. Its `chatgpt_usage.zip` contains only ChatGPT Usage.
 Keep the existing `chatgpt_usage` config entries when switching repository sources;
 their credentials, entity IDs, and history continue to work. Restart HA after installation.
 
@@ -148,7 +148,16 @@ chatgpt_usage_reset
 7. Enter the temporary code when requested and approve access.
 8. Return to Home Assistant and confirm sign-in is complete.
 9. If OpenAI exposes multiple workspaces, select the workspace to monitor.
-10. Home Assistant validates the usage service and creates the integration.
+10. Confirm the account and workspace. Home Assistant checks access and creates the integration.
+
+### Reconnect an OpenAI account
+
+Open **Settings → System → Repairs** and choose the ChatGPT Usage repair for your
+account. Select **Next** when you're ready to sign in. The 15-minute window starts
+when you request the code, so you can leave the repair pending until then.
+Use the code before the time shown, then return to Home Assistant and confirm
+the account. To replace a code, choose **Get a new code** and select **Next**.
+If the code has expired, select **Next** on the expiry notice to get another one.
 
 The integration stores its own OAuth credentials in Home Assistant config-entry storage and refreshes them automatically. Tokens are never exposed through entities, reset events or diagnostics.
 

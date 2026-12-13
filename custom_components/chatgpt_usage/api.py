@@ -8,12 +8,14 @@ import binascii
 import json
 import time
 from dataclasses import dataclass, replace
+from datetime import datetime, timedelta
 from typing import Any, Protocol
 
 import aiohttp
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import aiohttp_client
+from homeassistant.util import dt as dt_util
 
 from .const import (
     ACCOUNTS_API_URL,
@@ -31,6 +33,7 @@ from .const import (
     CONF_REFRESH_TOKEN,
     CONF_USE_HTTPS,
     CONF_USER_ID,
+    DEVICE_CODE_LIFETIME_SECONDS,
     DEVICE_CODE_URL,
     DEVICE_TOKEN_URL,
     DEVICE_VERIFICATION_URL,
@@ -89,6 +92,7 @@ class DeviceCode:
     device_auth_id: str
     user_code: str
     interval: int
+    expires_at: datetime
     verification_url: str = DEVICE_VERIFICATION_URL
 
 
@@ -184,6 +188,7 @@ class OpenAIAuthClient:
         self._reset_details_retry_at = 0.0
 
     async def async_request_device_code(self) -> DeviceCode:
+        requested_at = dt_util.utcnow()
         try:
             async with asyncio.timeout(REQUEST_TIMEOUT_SECONDS):
                 response = await self.session.post(
@@ -201,13 +206,23 @@ class OpenAIAuthClient:
             raise
         except (aiohttp.ClientError, TimeoutError) as err:
             raise ProviderConnectionError("Could not start OpenAI device login") from err
+        if not isinstance(payload, dict):
+            raise ProviderSchemaError("OpenAI returned an invalid device-code response")
         try:
+            # Codex codes last 15 minutes. Honor a shorter provider deadline.
+            lifetime = min(
+                DEVICE_CODE_LIFETIME_SECONDS,
+                int(payload.get("expires_in", DEVICE_CODE_LIFETIME_SECONDS)),
+            )
+            if lifetime <= 0:
+                raise ValueError("Invalid device code lifetime")
             return DeviceCode(
                 device_auth_id=str(payload["device_auth_id"]),
                 user_code=str(payload.get("user_code") or payload["usercode"]),
                 interval=max(1, int(payload.get("interval", 5))),
+                expires_at=requested_at + timedelta(seconds=lifetime),
             )
-        except (KeyError, TypeError, ValueError) as err:
+        except (KeyError, TypeError, ValueError, OverflowError) as err:
             raise ProviderSchemaError("OpenAI returned an invalid device-code response") from err
 
     async def async_poll_device_code(self, code: DeviceCode) -> dict[str, str]:

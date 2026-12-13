@@ -11,6 +11,8 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.core import callback
 from homeassistant.helpers import aiohttp_client
+from homeassistant.helpers.selector import SelectSelector, SelectSelectorConfig, SelectSelectorMode
+from homeassistant.util import dt as dt_util
 
 from .api import (
     AvailableAccount,
@@ -71,7 +73,7 @@ class ChatGPTUsageConfigFlow(ConfigFlow, domain=DOMAIN):
             provider = user_input[CONF_PROVIDER]
             if provider == PROVIDER_LOCAL:
                 return await self.async_step_local()
-            return await self.async_step_remote()
+            return await self._async_request_code()
         return self.async_show_form(
             step_id="user",
             data_schema=vol.Schema(
@@ -83,27 +85,49 @@ class ChatGPTUsageConfigFlow(ConfigFlow, domain=DOMAIN):
             ),
         )
 
+    @property
+    def _account(self) -> str:
+        if self._reauth_entry is None:
+            return ""
+        return credentials_from_entry(self._reauth_entry).email or self._reauth_entry.title
+
+    def _show_code_request(self, error: str | None = None) -> ConfigFlowResult:
+        self._device_code = None
+        return self.async_show_form(
+            step_id="reauth_confirm" if self._reauth else "remote",
+            data_schema=vol.Schema({}),
+            description_placeholders={"account": self._account},
+            errors={"base": error} if error else {},
+            last_step=False,
+        )
+
     async def async_step_remote(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Start OpenAI device-code authentication."""
-        errors: dict[str, str] = {}
-        if self._device_code is None:
-            try:
-                self._device_code = await self._auth_client.async_request_device_code()
-            except DeviceAuthorizationUnavailable:
-                errors["base"] = "device_auth_disabled"
-            except ProviderConnectionError:
-                errors["base"] = "cannot_connect"
-            except ProviderError:
-                errors["base"] = "unknown"
-        if errors:
-            return self.async_show_form(step_id="remote", data_schema=vol.Schema({}), errors=errors)
-        return await self.async_step_device(user_input)
+        if user_input is None:
+            return self._show_code_request()
+        return await self._async_request_code()
+
+    async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Wait for the user before starting the device code's lifetime."""
+        return await self.async_step_remote(user_input)
+
+    async def _async_request_code(self) -> ConfigFlowResult:
+        try:
+            self._device_code = await self._auth_client.async_request_device_code()
+        except DeviceAuthorizationUnavailable:
+            return self._show_code_request("device_auth_disabled")
+        except ProviderConnectionError:
+            return self._show_code_request("cannot_connect")
+        except ProviderError:
+            return self._show_code_request("unknown")
+        return await self.async_step_device()
 
     async def async_step_device(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        if self._device_code is None:
-            return self.async_abort(reason="device_flow_expired")
+        if user_input and user_input["action"] == "new_code":
+            return await self._async_request_code()
+        if self._device_code is None or dt_util.utcnow() >= self._device_code.expires_at:
+            return self._show_code_request("device_code_expired")
         errors: dict[str, str] = {}
-        if user_input is not None and user_input.get("confirm"):
+        if user_input and user_input["action"] == "confirm":
             try:
                 authorization = await self._auth_client.async_poll_device_code(self._device_code)
                 credentials = await self._auth_client.async_exchange_device_code(authorization)
@@ -116,18 +140,27 @@ class ChatGPTUsageConfigFlow(ConfigFlow, domain=DOMAIN):
                 errors["base"] = "cannot_connect"
             except ProviderError:
                 errors["base"] = "unknown"
+            if dt_util.utcnow() >= self._device_code.expires_at:
+                return self._show_code_request("device_code_expired")
         return self.async_show_form(
             step_id="reauth_device" if self._reauth else "device",
-            data_schema=vol.Schema({vol.Required("confirm", default=False): bool}),
+            data_schema=vol.Schema({
+                vol.Required("action", default="confirm"): SelectSelector(
+                    SelectSelectorConfig(
+                        options=["confirm", "new_code"],
+                        mode=SelectSelectorMode.LIST,
+                        translation_key="device_action",
+                    )
+                ),
+            }),
             description_placeholders={
-                "account": (
-                    credentials_from_entry(self._reauth_entry).email
-                    or self._reauth_entry.title
-                ) if self._reauth_entry else "",
+                "account": self._account,
                 "verification_url": self._device_code.verification_url,
                 "user_code": self._device_code.user_code,
+                "expires_at": dt_util.as_local(self._device_code.expires_at).strftime("%H:%M:%S %Z"),
             },
             errors=errors,
+            last_step=False,
         )
 
     async def _prepare_workspace(self, credentials: OpenAICredentials) -> ConfigFlowResult:
@@ -253,8 +286,7 @@ class ChatGPTUsageConfigFlow(ConfigFlow, domain=DOMAIN):
         self._reauth = True
         if entry_data.get(CONF_PROVIDER) == PROVIDER_LOCAL:
             return await self.async_step_reauth_local()
-        self._device_code = None
-        return await self.async_step_remote()
+        return self._show_code_request()
 
     async def async_step_reauth_local(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         entry = self._reauth_entry or self._get_reauth_entry()

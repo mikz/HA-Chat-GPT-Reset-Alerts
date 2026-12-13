@@ -4,7 +4,7 @@ from typing import Final
 
 DOMAIN: Final = "chatgpt_usage"
 NAME: Final = "ChatGPT Usage"
-VERSION: Final = "0.1.8"
+VERSION: Final = "0.1.9"
 
 PROVIDER_REMOTE: Final = "remote"
 PROVIDER_LOCAL: Final = "local"
@@ -15,6 +15,7 @@ OAUTH_ISSUER: Final = "https://auth.openai.com"
 DEVICE_CODE_URL: Final = f"{OAUTH_ISSUER}/api/accounts/deviceauth/usercode"
 DEVICE_TOKEN_URL: Final = f"{OAUTH_ISSUER}/api/accounts/deviceauth/token"
 DEVICE_VERIFICATION_URL: Final = f"{OAUTH_ISSUER}/codex/device"
+DEVICE_CODE_LIFETIME_SECONDS: Final = 15 * 60
 OAUTH_TOKEN_URL: Final = f"{OAUTH_ISSUER}/oauth/token"
 OAUTH_DEVICE_REDIRECT_URI: Final = f"{OAUTH_ISSUER}/deviceauth/callback"
 USAGE_API_URL: Final = "https://chatgpt.com/backend-api/wham/usage"
